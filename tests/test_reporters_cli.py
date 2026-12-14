@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 
 from tracewarden import cli, engine
 from tracewarden.reporters import build_sarif, render_html, render_terminal, write_html, write_sarif
@@ -102,3 +103,31 @@ def test_cli_rules_json(capsys):
 def test_cli_scan_missing_path_errors():
     rc = cli.main(["scan", "/no/such/path/here.json", "--no-color"])
     assert rc == cli.EXIT_ERROR
+
+
+def test_incomplete_scan_fails_even_with_high_threshold(tmp_path, capsys):
+    (tmp_path / "invalid.json").write_text("{")
+    (tmp_path / "valid.json").write_text(
+        Path(FLAGSHIP).read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    rc = cli.main(["scan", str(tmp_path), "--fail-on", "HIGH", "--json", "-"])
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert rc == cli.EXIT_ERROR
+    assert payload["summary"]["files"] == 2
+    assert payload["files"][str(tmp_path / "invalid.json")][0]["rule_id"] == "TW000"
+    assert payload["files"][str(tmp_path / "valid.json")]
+    assert "incomplete" in captured.err
+
+
+def test_empty_directory_is_not_a_clean_scan(tmp_path, capsys):
+    rc = cli.main(["scan", str(tmp_path), "--json", "-"])
+    captured = capsys.readouterr()
+    assert rc == cli.EXIT_ERROR
+    assert json.loads(captured.out)["summary"]["files"] == 0
+    assert "no trace files" in captured.err
+
+
+def test_unwritable_report_is_a_controlled_failure(tmp_path, capsys):
+    assert cli.main(["scan", FLAGSHIP, "--json", str(tmp_path)]) == cli.EXIT_ERROR
+    assert "report" in capsys.readouterr().err
