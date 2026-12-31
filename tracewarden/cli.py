@@ -74,17 +74,29 @@ def cmd_scan(args: argparse.Namespace) -> int:
         report = render_terminal(results, use_color=not args.no_color)
         print(report)
 
-    # Write artifacts
-    if args.html:
-        write_html(results, args.html)
-        print(f"tracewarden: HTML report written to {args.html}", file=sys.stderr)
-    if args.sarif:
-        write_sarif(results, args.sarif, version=__version__)
-        print(f"tracewarden: SARIF written to {args.sarif}", file=sys.stderr)
-    if args.json and args.json != "-":
-        with open(args.json, "w", encoding="utf-8") as fh:
-            json.dump(_findings_to_json(results), fh, indent=2)
-        print(f"tracewarden: JSON written to {args.json}", file=sys.stderr)
+    try:
+        # Write artifacts
+        if args.html:
+            write_html(results, args.html)
+            print(f"tracewarden: HTML report written to {args.html}", file=sys.stderr)
+        if args.sarif:
+            write_sarif(results, args.sarif, version=__version__)
+            print(f"tracewarden: SARIF written to {args.sarif}", file=sys.stderr)
+        if args.json and args.json != "-":
+            with open(args.json, "w", encoding="utf-8") as fh:
+                json.dump(_findings_to_json(results), fh, indent=2)
+            print(f"tracewarden: JSON written to {args.json}", file=sys.stderr)
+    except OSError as exc:
+        print(f"tracewarden: cannot write report: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    # Report valid files too, but never let incomplete coverage pass CI.
+    if not results:
+        print("tracewarden: no trace files found", file=sys.stderr)
+        return EXIT_ERROR
+    if any(f.rule_id == "TW000" for group in results.values() for f in group):
+        print("tracewarden: incomplete scan, check TW000 load errors", file=sys.stderr)
+        return EXIT_ERROR
 
     # CI exit policy
     if args.fail_on:

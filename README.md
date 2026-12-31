@@ -170,12 +170,20 @@ recorded trace using regexes and substring dataflow, so:
 Use it as a fast, explainable first-pass gate over agent traces — it turns
 "an agent did something" into a ranked, OWASP-tagged list of *what* and *where*.
 
+### Interpreting scan results
+
+A complete scan exits with 0 unless findings meet the configured `--fail-on`
+threshold, which returns 1. Exit 2 signals an operational problem such as an
+empty directory, unreadable trace or report destination. Partial scans still
+report valid traces. Use `--json -` to inspect individual `TW000` load errors.
+Keep reports private because trace evidence may contain sensitive input.
+
 ## Development
 
 ```bash
 python -m venv venv && source venv/bin/activate
 pip install -e . && pip install pytest
-pytest -q          # 70 tests
+pytest -q
 ```
 
 ## License
